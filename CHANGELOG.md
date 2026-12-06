@@ -25,7 +25,7 @@ surface is not a compatibility commitment.
   nuget.org trusted publishing (OIDC).
 
 
-- 771 tests across the three suites — 285 over the runtime library, 306 over the migration package, 180
+- 773 tests across the three suites — 285 over the runtime library, 308 over the migration package, 180
   over the generator — and not one needs a SQL Server, a network or the file system. Ten pure statics
   sit behind the runtime library's `InternalsVisibleTo` to make that possible: eight widened from
   `private`, and two lifted out of loops that had been written inline. No existing public signature was
@@ -544,19 +544,22 @@ because a claim this list makes and nobody re-checks is how a list like this sto
 and because the withdrawn one told consumers to write explicit scales into their contracts to prevent a
 truncation that does not happen.
 
-- **Obsolete: `HasFullTextCatalog` and both `HasFullTextIndex` overloads, in favour of EF Core 11's own
-  full-text API.** EF Core 11 ships `ModelBuilder.HasFullTextCatalog(string)` and
-  `HasFullTextIndex(...).UseKeyIndex(...).UseCatalog(...)`, and writes the same catalog and index: the same
-  columns, key index, catalog and change tracking, outside the migration's transaction. This package's
-  declarations still work and their snapshots and migrations are still read. Three differences, measured on
-  11.0.0 and written up in the README: EF takes the language as an alias (`"Turkish"` gives
-  `LANGUAGE [Turkish]`; `"1055"` gives `LANGUAGE [1055]`, which SQL Server refuses with Msg 7678), its
-  statements carry no `IF [NOT] EXISTS` guard, and switching a declared index scaffolds a drop and a create
-  that must be emptied by hand on a database that already has the index. Two of EF's names are also this
-  package's (`HasFullTextCatalog(ModelBuilder, string)` and the enum `FullTextChangeTracking`), so a file that
-  imports both namespaces at the same level gets CS0121 and CS0104 until it has moved; placing
-  `using Raptor21.EF.Extensions.Migrations;` inside the `namespace` declaration, or a static call and an alias,
-  compiles.
+- **`HasFullTextCatalog` and both `HasFullTextIndex` overloads are not obsolete (0.6.0-preview.2).**
+  0.6.0-preview.1 marked them `[Obsolete]` in favour of EF Core 11's own full-text API, on a measurement that
+  covered the differ and the SQL generator and stopped there. Two things measured since, on EF Core 11.0.0
+  and on a project that references nothing else, take that back. A migration that adds a catalog declared with
+  EF's `HasFullTextCatalog` cannot be scaffolded: `dotnet ef migrations add` fails in the C# generator with
+  *Cannot scaffold C# literals of type '…SqlServerFullTextCatalog'*. And EF models its full-text index as an
+  index, so a string property without a length goes from `nvarchar(max)` to `nvarchar(450)` in the model: an
+  `AlterColumn` for a column that never had to change, or, where that migration is emptied, parameters of 450
+  characters sent to a column that holds more. Both are pinned by tests in `EfCoreFullTextTests`, written so
+  that they fail when EF Core changes. What 0.6.0-preview.1 said about EF's statements still holds for a model
+  that uses EF's index anyway: the language is an alias (`"Turkish"` gives `LANGUAGE [Turkish]`; `"1055"` gives
+  `LANGUAGE [1055]`, which SQL Server refuses with Msg 7678), the statements carry no `IF [NOT] EXISTS` guard,
+  and switching a declared index scaffolds a drop and a create. Two of EF's names are also this package's
+  (`HasFullTextCatalog(ModelBuilder, string)` and the enum `FullTextChangeTracking`), so a file that imports
+  both namespaces at the same level gets CS0121 and CS0104; placing `using Raptor21.EF.Extensions.Migrations;`
+  inside the `namespace` declaration, or a static call and an alias, compiles.
 - NEW, and a consequence of the `EXEC(N'...')` wrap: `migrations script --idempotent` indents every
   line of a command by four spaces, and because the procedure body now lives inside the literal, that
   indentation is executed as part of the string. The procedure runs correctly, but the text SQL Server

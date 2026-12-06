@@ -408,41 +408,50 @@ declaration needs `UseCodeFirstDatabaseObjects()` and is refused under the singl
 
 ### EF Core 11 has full-text support of its own
 
-EF Core 11 declares full-text catalogs and indexes itself, and this package's `HasFullTextCatalog` and
-`HasFullTextIndex` are obsolete in its favour (CS0618). They still work, and a snapshot or a migration written
-with them is still read.
+EF Core 11 declares full-text catalogs and indexes itself. **On EF Core 11.0.0 it does not replace this
+package's `HasFullTextCatalog` and `HasFullTextIndex`**, and 0.6.0-preview.1 was wrong to mark them obsolete in
+its favour: that mark is gone. Two things were measured on 11.0.0 after that release, each on a project that
+references nothing but EF Core, and each is pinned by a test in `EfCoreFullTextTests`:
+
+- **A migration that adds a catalog cannot be scaffolded.** With `modelBuilder.HasFullTextCatalog("ft_Account")`
+  from `Microsoft.EntityFrameworkCore` in the model, `dotnet ef migrations add` fails with *Cannot scaffold C#
+  literals of type 'Microsoft.EntityFrameworkCore.SqlServer.Metadata.Internal.SqlServerFullTextCatalog'*. The
+  differ and the SQL generator work (which is what the first release measured); the C# generator does not, and
+  that is the step that writes the migration file.
+- **A full-text index narrows a string column without a length.** EF models its full-text index as an index and
+  gives a string in it the index key length, so a property that maps to `nvarchar(max)` becomes `nvarchar(450)`
+  in the model. `migrations add` then scaffolds an `AlterColumn` for a column that never had to change, and a
+  model whose migration is emptied sends parameters of 450 characters to a column that holds more. A full-text
+  index has no such limit. This package's declaration is an annotation on the table and leaves the columns alone.
+
+So declare full-text with this package while the project is on EF Core 11.0.0. For a model that uses EF's API
+anyway (index only, the catalog created elsewhere, every indexed string with an explicit column type), this is
+what it writes:
 
 ```csharp
-modelBuilder.HasFullTextCatalog("ft_Account");                           // Microsoft.EntityFrameworkCore
-modelBuilder.Entity<Customer>()
+modelBuilder.Entity<Customer>()                                          // Microsoft.EntityFrameworkCore
     .HasFullTextIndex(c => new { c.Name, c.Email })
     .UseKeyIndex("PK_Customers")
     .UseCatalog("ft_Account")
     .UseLanguage(nameof(Customer.Name), "Turkish");
 ```
 
-EF leaves `WITH CHANGE_TRACKING` out unless `HasChangeTracking(...)` is called; SQL Server's default is `AUTO`,
-which is what this package writes.
-
-Three things differ, measured on EF Core 11.0.0:
-
 - **The language is an alias, not an LCID.** EF writes the term in brackets: `LANGUAGE [Turkish]`.
   `UseLanguage(..., "1055")` becomes `LANGUAGE [1055]`, which SQL Server refuses (Msg 7678, not a language
   alias). This package writes `LANGUAGE 1055`; both name the same word breaker.
-- **EF's statements are not guarded.** It writes `CREATE FULLTEXT CATALOG [ft_Account];` where this package
-  writes the same statement behind `IF NOT EXISTS`.
+- **EF's statements are not guarded.** It writes `CREATE FULLTEXT INDEX ...` where this package writes the same
+  statement behind `IF NOT EXISTS`, and leaves `WITH CHANGE_TRACKING` out unless `HasChangeTracking(...)` is
+  called; SQL Server's default is `AUTO`, which is what this package writes.
 - **Switching a declared index scaffolds a drop and a create.** The differ sees this package's annotation go
-  and EF's index arrive, in this order: `DROP FULLTEXT INDEX`, `CREATE FULLTEXT CATALOG`,
-  `CREATE FULLTEXT INDEX`, `DROP FULLTEXT CATALOG`. That migration cannot run as written on a database that
-  has the catalog, and it would repopulate the index if it could. The index in the database is already the
-  one the new declaration describes, so empty `Up` and `Down` in that one migration and keep its snapshot.
+  and EF's index arrive: `DROP FULLTEXT INDEX`, then `CREATE FULLTEXT INDEX`, and `DROP FULLTEXT CATALOG` for
+  the catalog the model no longer declares. That migration must not run on a database that has the index.
 
-Until a model has moved, the two APIs share two names: `ModelBuilder.HasFullTextCatalog(string)` and the enum
-`FullTextChangeTracking`. A file that imports `Microsoft.EntityFrameworkCore` and
-`Raptor21.EF.Extensions.Migrations` side by side gets CS0121 on the call and CS0104 on the enum. Either put
-`using Raptor21.EF.Extensions.Migrations;` inside the file's `namespace` declaration, where it is searched
-first, or call `CodeFirstModelBuilderExtensions.HasFullTextCatalog(modelBuilder, "...")` and alias the enum.
-This package's `HasFullTextIndex` overloads take the catalog name first and are not ambiguous.
+The two APIs share two names: `ModelBuilder.HasFullTextCatalog(string)` and the enum `FullTextChangeTracking`.
+A file that imports `Microsoft.EntityFrameworkCore` and `Raptor21.EF.Extensions.Migrations` side by side gets
+CS0121 on the call and CS0104 on the enum. Either put `using Raptor21.EF.Extensions.Migrations;` inside the
+file's `namespace` declaration, where it is searched first, or call
+`CodeFirstModelBuilderExtensions.HasFullTextCatalog(modelBuilder, "...")` and alias the enum. This package's
+`HasFullTextIndex` overloads take the catalog name first and are not ambiguous.
 
 ### This package's declarations
 

@@ -8,9 +8,7 @@
     <!-- EF1001: the snapshot round-trip test builds EF's own design-time services, and the SQL Server
          provider's design-time registration (SqlServerDesignTimeServices) is flagged internal. It is the
          same service `dotnet ef` resolves, and the point of the test is to run the real snapshot generator. -->
-    <!-- CS0618: the full-text declarations are obsolete in favour of EF Core 11's own, and are still tested:
-         snapshots and migrations written with them keep working. -->
-    <NoWarn>$(NoWarn);1591;EF1001;CS0618</NoWarn>
+    <NoWarn>$(NoWarn);1591;EF1001</NoWarn>
   </PropertyGroup>
 
   <!-- The SQL Server provider is what the shipping package references now — its SQL generator extends
