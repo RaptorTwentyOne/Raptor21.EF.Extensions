@@ -344,12 +344,31 @@ internal static class EfSnapshotReader
     }
 
     /// <summary>The expression statements of <c>BuildModel</c>'s body, in order.</summary>
+    /// <remarks>
+    /// A local declaration counts as the statement its initializer is. EF Core 11 writes a property, key or
+    /// index that needs a provider extension into a local - <c>var id = b.Property&lt;int&gt;("Id")...;</c>
+    /// then <c>SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);</c> - where EF Core 10 wrote the
+    /// chain as a statement and repeated it inside the provider call. The initializer is the same chain on
+    /// the same builder parameter, and the provider call still roots at the extension class, so both
+    /// spellings read identically. Skipping the local dropped the property: an identity key went missing
+    /// from every entity-bound row.
+    /// </remarks>
     private static IEnumerable<ExpressionSyntax> BodyExpressions(BlockSyntax body)
     {
         foreach (var statement in body.Statements)
         {
             if (statement is ExpressionStatementSyntax expressionStatement)
+            {
                 yield return expressionStatement.Expression;
+            }
+            else if (statement is LocalDeclarationStatementSyntax local)
+            {
+                foreach (var variable in local.Declaration.Variables)
+                {
+                    if (variable.Initializer is not null)
+                        yield return variable.Initializer.Value;
+                }
+            }
         }
     }
 

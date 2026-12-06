@@ -23,9 +23,10 @@
        on missing types and partial methods with no implementation, in their own files, mentioning no
        analyzer. Reproduced: built against 5.9.0 the sample fails on SDK 10.0.100 with CS9057 plus a
        dozen CS0234/CS8795; against 5.0.0 the same SDK builds clean. 5.0.0 is the Roslyn in the first
-       .NET 10 SDK, and the library targets net10.0 alone, so this floor covers every SDK that can
-       build a consumer at all. Raise it only to reach an API the generator actually needs, and only
-       by deciding which consumers to drop. Generator.Tests tracks the newest Roslyn on purpose -
+       .NET 10 SDK. The library now targets net11.0 alone, and the first .NET 11 SDK (11.0.100) carries
+       Roslyn 5.12, so this floor still covers every SDK that can build a consumer at all. Raise it only to
+       reach an API the generator actually needs, and only by deciding which consumers to drop.
+       Generator.Tests tracks the newest Roslyn on purpose -
        it is not shipped - which also means the test suite cannot notice a regression here. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />

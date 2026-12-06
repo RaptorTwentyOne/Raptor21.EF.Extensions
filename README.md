@@ -11,7 +11,7 @@ the gap this family closes.
 | Package | What it does |
 |---|---|
 | **`Raptor21.EF.Extensions.StoredProcedures`** | The runtime — contracts, a contract-driven executor and a live-schema validator — plus the Roslyn source generator, which ships inside this package. |
-| **`Raptor21.EF.Extensions.Migrations`** | Registers those scripts on the EF model and diffs them, so `dotnet ef migrations add` emits `CREATE OR ALTER` / `DROP` alongside the table DDL. Carries user-defined functions, partition functions and schemes, a table's placement on a scheme and clustered columnstore indexes the same way. EF Core 10, SQL Server. |
+| **`Raptor21.EF.Extensions.Migrations`** | Registers those scripts on the EF model and diffs them, so `dotnet ef migrations add` emits `CREATE OR ALTER` / `DROP` alongside the table DDL. Carries user-defined functions, partition functions and schemes, a table's placement on a scheme and clustered columnstore indexes the same way. EF Core 11 (`net11.0`), SQL Server. |
 
 The runtime and the generator are separate projects on purpose: schema knowledge is resolved at compile
 time and never by reflection, which is what keeps trimming and AOT working. They are *not* separate
@@ -232,6 +232,23 @@ past. The wrap is unconditional, because plain `migrations script` is no safer �
 cost is that the scaffolded migration and the generated script read `EXEC(N'...')` around the procedure
 instead of the bare body. `DROP PROCEDURE IF EXISTS` is bound by no such rule and is left unwrapped.
 
+### SQL Server compatibility level
+
+EF Core 11 assumes compatibility level 160 (SQL Server 2022) unless the context says otherwise. A database
+on SQL Server 2019 runs at 150 and should say so, because the level changes the SQL EF writes for queries:
+
+```csharp
+.UseSqlServer(connectionString, sqlServer => sqlServer.UseCompatibilityLevel(150))
+```
+
+Nothing this package emits depends on the level. Every statement it adds to a migration is syntax SQL Server
+2016 SP1 already accepts (`CREATE OR ALTER`, `DROP ... IF EXISTS`, `EXEC(N'...')`, partition functions and
+schemes, columnstore and full-text DDL, `sp_rename`, catalog-view guards), and `StoredProcedureValidator` runs
+its own fixed catalog queries over SqlClient. EF's own DDL does not move between 150 and 160 either: the
+provider's migrations SQL generator does not read the level, and the one type-mapping switch that does, the
+`json` column type, starts at 170. A migration generated at 150 is byte for byte the one generated at the
+default, which a test pins.
+
 ### User-defined functions
 
 Scalar, inline table-valued and multi-statement table-valued functions travel the same way. Keep them
@@ -382,12 +399,52 @@ b.HasKey(x => new { x.Day, x.ClientKind, x.VkorgKey });
 ## Full-text catalogs and indexes
 
 A full-text catalog and a table's full-text index travel the same way: annotations, snapshot, diff, one
-migration. EF has no operation for either, and both are refused inside a transaction by SQL Server (error 574),
-so each statement runs outside the migration's transaction — EF commits before it and opens a new one after.
-The scaffolded migration shows that as `migrationBuilder.Sql("...").Annotation("Raptor21:SuppressTransaction", true)`
-rather than the `suppressTransaction:` argument, because EF's scaffolder never writes the argument and does
-write the annotation; the package's SQL generator turns the annotation back into the flag, which is why a
-full-text declaration needs `UseCodeFirstDatabaseObjects()` and is refused under the single differ replacement.
+migration. Both are refused inside a transaction by SQL Server (error 574), so each statement runs outside the
+migration's transaction — EF commits before it and opens a new one after. EF Core 11 scaffolds that as
+`migrationBuilder.Sql("...", suppressTransaction: true).Annotation("Raptor21:SuppressTransaction", true)`.
+EF Core 10's scaffolder never wrote the argument, so a migration scaffolded under 10 carries the annotation
+alone; the package's SQL generator turns the annotation back into the flag, which is why a full-text
+declaration needs `UseCodeFirstDatabaseObjects()` and is refused under the single differ replacement.
+
+### EF Core 11 has full-text support of its own
+
+EF Core 11 declares full-text catalogs and indexes itself, and this package's `HasFullTextCatalog` and
+`HasFullTextIndex` are obsolete in its favour (CS0618). They still work, and a snapshot or a migration written
+with them is still read.
+
+```csharp
+modelBuilder.HasFullTextCatalog("ft_Account");                           // Microsoft.EntityFrameworkCore
+modelBuilder.Entity<Customer>()
+    .HasFullTextIndex(c => new { c.Name, c.Email })
+    .UseKeyIndex("PK_Customers")
+    .UseCatalog("ft_Account")
+    .UseLanguage(nameof(Customer.Name), "Turkish");
+```
+
+EF leaves `WITH CHANGE_TRACKING` out unless `HasChangeTracking(...)` is called; SQL Server's default is `AUTO`,
+which is what this package writes.
+
+Three things differ, measured on EF Core 11.0.0:
+
+- **The language is an alias, not an LCID.** EF writes the term in brackets: `LANGUAGE [Turkish]`.
+  `UseLanguage(..., "1055")` becomes `LANGUAGE [1055]`, which SQL Server refuses (Msg 7678, not a language
+  alias). This package writes `LANGUAGE 1055`; both name the same word breaker.
+- **EF's statements are not guarded.** It writes `CREATE FULLTEXT CATALOG [ft_Account];` where this package
+  writes the same statement behind `IF NOT EXISTS`.
+- **Switching a declared index scaffolds a drop and a create.** The differ sees this package's annotation go
+  and EF's index arrive, in this order: `DROP FULLTEXT INDEX`, `CREATE FULLTEXT CATALOG`,
+  `CREATE FULLTEXT INDEX`, `DROP FULLTEXT CATALOG`. That migration cannot run as written on a database that
+  has the catalog, and it would repopulate the index if it could. The index in the database is already the
+  one the new declaration describes, so empty `Up` and `Down` in that one migration and keep its snapshot.
+
+Until a model has moved, the two APIs share two names: `ModelBuilder.HasFullTextCatalog(string)` and the enum
+`FullTextChangeTracking`. A file that imports `Microsoft.EntityFrameworkCore` and
+`Raptor21.EF.Extensions.Migrations` side by side gets CS0121 on the call and CS0104 on the enum. Either put
+`using Raptor21.EF.Extensions.Migrations;` inside the file's `namespace` declaration, where it is searched
+first, or call `CodeFirstModelBuilderExtensions.HasFullTextCatalog(modelBuilder, "...")` and alias the enum.
+This package's `HasFullTextIndex` overloads take the catalog name first and are not ambiguous.
+
+### This package's declarations
 
 ```csharp
 protected override void OnModelCreating(ModelBuilder modelBuilder)

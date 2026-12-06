@@ -99,6 +99,17 @@ internal static class EfSnapshotShim
             {
                 public static ModelBuilder UseIdentityColumns(ModelBuilder builder, long seed = 1L, int increment = 1) => builder;
             }
+
+            /// <summary>Key and index provider calls, which EF Core 11 writes against a local and EF Core 10 against a repeated chain.</summary>
+            public static class SqlServerKeyBuilderExtensions
+            {
+                public static KeyBuilder IsClustered(KeyBuilder builder, bool clustered = true) => builder;
+            }
+
+            public static class SqlServerIndexBuilderExtensions
+            {
+                public static IndexBuilder IsClustered(IndexBuilder builder, bool clustered = true) => builder;
+            }
         }
 
         namespace Microsoft.EntityFrameworkCore.Metadata.Builders

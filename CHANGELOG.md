@@ -25,7 +25,7 @@ surface is not a compatibility commitment.
   nuget.org trusted publishing (OIDC).
 
 
-- 762 tests across the three suites — 285 over the runtime library, 298 over the migration package, 179
+- 771 tests across the three suites — 285 over the runtime library, 306 over the migration package, 180
   over the generator — and not one needs a SQL Server, a network or the file system. Ten pure statics
   sit behind the runtime library's `InternalsVisibleTo` to make that possible: eight widened from
   `private`, and two lifted out of loops that had been written inline. No existing public signature was
@@ -273,6 +273,34 @@ surface is not a compatibility commitment.
 
 ### Changed
 
+- **Breaking: `net11.0` and EF Core 11; `net10.0` and EF Core 10 are gone.**
+  `Raptor21.EF.Extensions.Migrations` subclasses `MigrationsModelDiffer` and `SqlServerMigrationsSqlGenerator`
+  and so follows exactly one EF Core major; it now builds on `Microsoft.EntityFrameworkCore.SqlServer` 11.0.0,
+  which ships `net11.0` alone, and both packages, the tests and the sample target `net11.0`. The generator stays
+  `netstandard2.0`. A consumer needs the .NET 11 SDK, and CI installs `11.0.x`. Nothing in either public API
+  changed apart from the three `[Obsolete]` attributes recorded below: ApiCompat in strict mode, parameter
+  names and attributes included, reported no other difference, and every
+  base member the two subclasses override or forward to has the same signature in 11.0.0. The provider's
+  `Generate(CreateTableOperation, …)`, which the `ON [scheme]([column])` override was written against, is
+  unchanged between 10.0.11 and 11.0.0.
+  - EF Core 11 depends on Microsoft.Data.SqlClient 7.1.1 or later ("Microsoft.Data.SqlClient has been updated to
+    7.0" on Microsoft's EF Core 11 breaking-changes page), and the runtime package now asks for 7.1.1 as well, so
+    both packages state the same floor. SqlClient asks for System.Security.Cryptography.Pkcs 9.0.x (9.0.18 in
+    7.1.1), which carries a high-severity advisory (GHSA-846f-f764-76mx, NU1903), so the runtime package
+    references Pkcs 11.0.0 itself and a consumer restores the patched version. The runtime never used Entra ID
+    authentication, so the split-out `Microsoft.Data.SqlClient.Extensions.Azure` is not needed. Re-checked for
+    the withdrawn `decimal` entry below: `ShouldSerializeScale` and `ShouldSerializePrecision` are the same in
+    7.1.1 as in 7.0.2.
+  - EF Core 11's migration scaffolder writes `suppressTransaction: true` on a transaction-suppressed `Sql(...)`,
+    which EF Core 10's never did. Full-text statements therefore reach a new migration through both the argument
+    and the `Raptor21:SuppressTransaction` annotation. The annotation is still written and still read, because a
+    migration scaffolded under EF Core 10 carries nothing else; and the differ still refuses a full-text
+    declaration without `UseCodeFirstDatabaseObjects()` for the same reason.
+  - EF Core 11 defaults to SQL Server compatibility level 160 ("SQL Server compatibility level now defaults to
+    160"). Nothing this package emits or validates depends on the level: a migration declaring every object kind
+    the package supports generates the same SQL at `UseCompatibilityLevel(150)` as at the default, in every script
+    mode and in both directions, and none of it matches the syntax SQL Server added at levels 160 and 170. A
+    test pins both; only a server at level 150 can prove the rest.
 - Extracted from the KnightOnline repository, where this lived as `SqlServerStoredProcedureSchema`.
   Namespaces, assembly names and package ids were renamed to the `Raptor21.EF.Extensions` family; the
   EF integration dropped the redundant `.EntityFrameworkCore` suffix in favour of `.Migrations`.
@@ -413,6 +441,15 @@ surface is not a compatibility commitment.
 
 ### Fixed
 
+- **An entity-bound row reads a snapshot written by EF Core 11.** EF Core 11's snapshot generator puts a
+  property, key or index that carries a provider extension into a local and passes the local to the extension:
+  `var id = b.Property<int>("Id")...;` then `SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);`, where
+  EF Core 10 wrote the chain as a statement and repeated it inside the call. The snapshot reader took expression
+  statements only, so the first `migrations add` under EF Core 11 would have dropped every identity key from
+  every `[SqlRow(Entity = ...)]` row, and a key declared `IsClustered(false)` from the key list. That row starts at
+  the next property, the contract is a column short, it builds cleanly, and `StoredProcedureValidator` fails it
+  at startup. A local's initializer is now read like the statement it replaced; a snapshot written by EF Core 10
+  produces the same text as before.
 - **A procedure or function name is read the way SQL Server reads it.** The header was matched with
   `\[?[A-Za-z0-9_]+\]?`, which stopped at the first character outside ASCII: a procedure named
   `MOB_NPC_İNSERT` (U+0130), from a real database, was registered as `dbo.MOB_NPC_`, so its annotation key
@@ -507,6 +544,19 @@ because a claim this list makes and nobody re-checks is how a list like this sto
 and because the withdrawn one told consumers to write explicit scales into their contracts to prevent a
 truncation that does not happen.
 
+- **Obsolete: `HasFullTextCatalog` and both `HasFullTextIndex` overloads, in favour of EF Core 11's own
+  full-text API.** EF Core 11 ships `ModelBuilder.HasFullTextCatalog(string)` and
+  `HasFullTextIndex(...).UseKeyIndex(...).UseCatalog(...)`, and writes the same catalog and index: the same
+  columns, key index, catalog and change tracking, outside the migration's transaction. This package's
+  declarations still work and their snapshots and migrations are still read. Three differences, measured on
+  11.0.0 and written up in the README: EF takes the language as an alias (`"Turkish"` gives
+  `LANGUAGE [Turkish]`; `"1055"` gives `LANGUAGE [1055]`, which SQL Server refuses with Msg 7678), its
+  statements carry no `IF [NOT] EXISTS` guard, and switching a declared index scaffolds a drop and a create
+  that must be emptied by hand on a database that already has the index. Two of EF's names are also this
+  package's (`HasFullTextCatalog(ModelBuilder, string)` and the enum `FullTextChangeTracking`), so a file that
+  imports both namespaces at the same level gets CS0121 and CS0104 until it has moved; placing
+  `using Raptor21.EF.Extensions.Migrations;` inside the `namespace` declaration, or a static call and an alias,
+  compiles.
 - NEW, and a consequence of the `EXEC(N'...')` wrap: `migrations script --idempotent` indents every
   line of a command by four spaces, and because the procedure body now lives inside the literal, that
   indentation is executed as part of the string. The procedure runs correctly, but the text SQL Server

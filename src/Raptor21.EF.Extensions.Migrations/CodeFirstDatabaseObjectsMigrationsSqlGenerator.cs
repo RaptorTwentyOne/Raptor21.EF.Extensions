@@ -11,8 +11,9 @@ namespace Raptor21.EF.Extensions.Migrations;
 /// there by <see cref="CodeFirstDatabaseObjectsModelDiffer"/> — is written as
 /// <c>CREATE TABLE ... ON [scheme]([column])</c>. A <see cref="SqlOperation"/> carrying
 /// <see cref="CodeFirstAnnotations.SuppressTransaction"/> runs outside the migration's transaction, which is how
-/// a full-text statement survives the scaffold: EF's C# generator writes <c>migrationBuilder.Sql("...")</c>
-/// without the <c>suppressTransaction</c> argument but with the operation's annotations. Every other operation
+/// a full-text statement survives a migration scaffolded under EF Core 10: its C# generator wrote
+/// <c>migrationBuilder.Sql("...")</c> without the <c>suppressTransaction</c> argument but with the operation's
+/// annotations. EF Core 11's writes the argument as well. Every other operation
 /// is the provider's own.
 /// </summary>
 /// <remarks>
@@ -32,7 +33,7 @@ public class CodeFirstDatabaseObjectsMigrationsSqlGenerator(
 
     /// <summary>
     /// Writes the provider's statement, outside the migration's transaction when the operation carries
-    /// <see cref="CodeFirstAnnotations.SuppressTransaction"/> — the flag the scaffold dropped, restored.
+    /// <see cref="CodeFirstAnnotations.SuppressTransaction"/> — the flag an EF Core 10 scaffold dropped, restored.
     /// </summary>
     protected override void Generate(SqlOperation operation, IModel? model, MigrationCommandListBuilder builder)
     {

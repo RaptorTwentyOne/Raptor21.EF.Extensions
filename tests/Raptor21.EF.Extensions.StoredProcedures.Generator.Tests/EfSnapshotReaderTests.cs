@@ -208,6 +208,108 @@ public class EfSnapshotReaderTests
             """).TrimEnd(), Norm(result.GeneratedText));
     }
 
+    [Fact]
+    public void PropertyKeyAndIndexWrittenAsLocalsByEfCore11ReadTheSameAsTheEfCore10Statements()
+    {
+        // EF Core 11's snapshot generator puts a property, key or index that carries a provider extension
+        // into a local and hands the local to the extension; EF Core 10 wrote the chain as a statement and
+        // repeated it inside the extension call. Both blocks below are the two generators' verbatim output for
+        // one model (an identity key declared IsClustered(false), a clustered unique index), and the bound row
+        // has to come out byte for byte the same from either. A reader that skips the local loses the identity
+        // key - the row then starts at Name and the contract is one column short - which builds cleanly and
+        // fails StoredProcedureValidator at startup.
+        const string types = """
+                public class Product
+                {
+                    public int Id { get; set; }
+                    public string Name { get; set; }
+                    public decimal Price { get; set; }
+                    public string Sku { get; set; }
+                }
+            """;
+
+        var efCore10 = Run(
+            types,
+            EfSnapshotShim.Block("Probe.Product", """
+                            b.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                            b.Property<string>("Name")
+                                .IsRequired()
+                                .HasColumnType("varchar(128)");
+
+                            b.Property<decimal>("Price")
+                                .HasColumnType("decimal(18,2)");
+
+                            b.Property<string>("Sku")
+                                .IsRequired()
+                                .HasColumnType("varchar(32)");
+
+                            b.HasKey("Id");
+
+                            SqlServerKeyBuilderExtensions.IsClustered(b.HasKey("Id"), false);
+
+                            b.HasIndex("Sku")
+                                .IsUnique();
+
+                            SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("Sku"));
+
+                            b.ToTable("Product", (string)null);
+                """),
+            EfSnapshotShim.BoundRow("ProductRow", "Product"));
+
+        var efCore11 = Run(
+            types,
+            EfSnapshotShim.Block("Probe.Product", """
+                            var id = b.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                            b.Property<string>("Name")
+                                .IsRequired()
+                                .HasColumnType("varchar(128)");
+
+                            b.Property<decimal>("Price")
+                                .HasColumnType("decimal(18,2)");
+
+                            b.Property<string>("Sku")
+                                .IsRequired()
+                                .HasColumnType("varchar(32)");
+
+                            var key = b.HasKey("Id");
+
+                            SqlServerKeyBuilderExtensions.IsClustered(key, false);
+
+                            var index = b.HasIndex("Sku")
+                                .IsUnique();
+
+                            SqlServerIndexBuilderExtensions.IsClustered(index);
+
+                            b.ToTable("Product");
+                """),
+            EfSnapshotShim.BoundRow("ProductRow", "Product"));
+
+        AssertNoDiagnostics(efCore10);
+        AssertNoDiagnostics(efCore11);
+        AssertCompiles(efCore10);
+        AssertCompiles(efCore11);
+        Assert.Equal(Norm(efCore10.GeneratedText), Norm(efCore11.GeneratedText));
+
+        // Stated outright as well, so the equality above cannot pass by both readings losing the same member.
+        Assert.Contains(Norm("""
+                partial record ProductRow(
+                    int Id,
+                    string Name,
+                    decimal Price,
+                    string Sku) : global::Raptor21.EF.Extensions.StoredProcedures.Execution.IFromDataRecord<ProductRow>
+            """).TrimEnd(), Norm(efCore11.GeneratedText));
+    }
+
     // ------------------------------------------------------------ reading a mapping call
 
     /// <summary>

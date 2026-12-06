@@ -8,7 +8,7 @@ dotnet test  Raptor21.EF.Extensions.slnx -c Release --no-build
 dotnet pack  Raptor21.EF.Extensions.slnx -c Release --no-build -o artifacts
 ```
 
-Everything targets `net10.0`, so one SDK is enough. The generator targets `netstandard2.0` because
+Everything targets `net11.0`, so one SDK is enough: the .NET 11 SDK. The generator targets `netstandard2.0` because
 Roslyn loads analyzers there; that is not negotiable.
 
 ## The two halves, and why they stay apart

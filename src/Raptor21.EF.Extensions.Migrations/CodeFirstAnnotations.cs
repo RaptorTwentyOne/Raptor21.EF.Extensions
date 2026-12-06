@@ -58,10 +58,11 @@ public static class CodeFirstAnnotations
 
     /// <summary>
     /// Operation-level, on a <c>SqlOperation</c>: <see langword="true"/> when the statement must run outside the
-    /// migration's transaction. The differ sets <c>SqlOperation.SuppressTransaction</c> as well, but EF's C#
-    /// scaffolder writes <c>migrationBuilder.Sql("...")</c> without that flag, so a scaffolded migration would lose
-    /// it; annotations are scaffolded, and <see cref="CodeFirstDatabaseObjectsMigrationsSqlGenerator"/> restores the
-    /// flag from this one when the migration runs.
+    /// migration's transaction. The differ sets <c>SqlOperation.SuppressTransaction</c> as well. EF Core 10's C#
+    /// scaffolder wrote <c>migrationBuilder.Sql("...")</c> without that flag, so a migration scaffolded under 10
+    /// carries only this annotation; EF Core 11's writes both. Annotations are scaffolded, and
+    /// <see cref="CodeFirstDatabaseObjectsMigrationsSqlGenerator"/> restores the flag from this one when the
+    /// migration runs.
     /// </summary>
     public const string SuppressTransaction = "Raptor21:SuppressTransaction";
 }

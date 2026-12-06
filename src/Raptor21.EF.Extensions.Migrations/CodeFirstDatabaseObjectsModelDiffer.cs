@@ -387,9 +387,11 @@ public class CodeFirstDatabaseObjectsModelDiffer : MigrationsModelDiffer
                 "ReplaceService<IMigrationsModelDiffer, ...>() alone.");
         }
 
-        // Full-text is the other object that needs the generator: the scaffold keeps the SuppressTransaction
-        // annotation but not the flag, and only the generator turns the annotation back into the flag. Without
-        // it the scaffolded migration runs CREATE FULLTEXT inside the transaction and fails at database update.
+        // Full-text is the other object that needs the generator: a migration scaffolded under EF Core 10 keeps
+        // the SuppressTransaction annotation but not the flag, and only the generator turns the annotation back
+        // into the flag. Without it that migration runs CREATE FULLTEXT inside the transaction and fails at
+        // database update. EF Core 11's scaffold writes the flag too; the refusal stays for the migrations
+        // already written.
         if (targetTables.FullText.Count > 0)
         {
             var (table, _) = targetTables.FullText.First();

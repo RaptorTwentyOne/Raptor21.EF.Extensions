@@ -1,14 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>Raptor21.EF.Extensions.Migrations.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <!-- EF1001: the snapshot round-trip test builds EF's own design-time services, and the SQL Server
          provider's design-time registration (SqlServerDesignTimeServices) is flagged internal. It is the
          same service `dotnet ef` resolves, and the point of the test is to run the real snapshot generator. -->
-    <NoWarn>$(NoWarn);1591;EF1001</NoWarn>
+    <!-- CS0618: the full-text declarations are obsolete in favour of EF Core 11's own, and are still tested:
+         snapshots and migrations written with them keep working. -->
+    <NoWarn>$(NoWarn);1591;EF1001;CS0618</NoWarn>
   </PropertyGroup>
 
   <!-- The SQL Server provider is what the shipping package references now — its SQL generator extends
@@ -23,8 +25,8 @@
        whole feature rests on. It is a development dependency, so its compile assets have to be asked for
        explicitly; nothing here changes what a consumer installs. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.11" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.11">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>all</IncludeAssets>
     </PackageReference>

@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- net10.0 only, and deliberately. Nothing in this assembly touches Entity Framework - its one
+    <!-- net11.0 only, and deliberately. Nothing in this assembly touches Entity Framework - its one
          dependency is Microsoft.Data.SqlClient - but the supported consumer is a code-first EF Core
          project: the generator reads result-set shapes off the DbContext model, through the checked-in
-         ModelSnapshot, and Raptor21.EF.Extensions.Migrations carries EF Core 10, which ships net10.0
-         alone. A net8.0 asset here would only serve someone this project has decided not to serve. -->
-    <TargetFramework>net10.0</TargetFramework>
+         ModelSnapshot, and Raptor21.EF.Extensions.Migrations carries EF Core 11, which ships net11.0
+         alone. An asset for an older TFM here would only serve someone this project has decided not to
+         serve. -->
+    <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>Raptor21.EF.Extensions.StoredProcedures</RootNamespace>
     <AssemblyName>Raptor21.EF.Extensions.StoredProcedures</AssemblyName>
     <!-- The point of the contract + source-generator design: nothing here is discovered by reflection,
@@ -23,7 +24,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.0.2" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <!-- SqlClient 7.1.1 asks for System.Security.Cryptography.Pkcs 9.0.18, which carries a high-severity
+         advisory (GHSA-846f-f764-76mx). Stating the patched version here raises the floor for every consumer. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
   </ItemGroup>
 
   <!-- The library's only InternalsVisibleTo. Ten pure, I/O-free statics hold the SQL-type mapping table,

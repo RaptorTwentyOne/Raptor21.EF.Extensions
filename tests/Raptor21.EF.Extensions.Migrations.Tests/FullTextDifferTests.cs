@@ -74,8 +74,11 @@ public class FullTextDifferTests
     [Fact]
     public void ScaffoldedMigration_CarriesTheSuppressTransactionAnnotation()
     {
-        // EF's CSharpMigrationOperationGenerator writes migrationBuilder.Sql("...") for a SqlOperation and never
-        // the suppressTransaction argument, but it writes every annotation. This is the round trip a consumer's
+        // EF Core 10's CSharpMigrationOperationGenerator wrote migrationBuilder.Sql("...") for a SqlOperation
+        // without the suppressTransaction argument but with every annotation, which is why the annotation exists.
+        // EF Core 11's writes the argument too. Both channels have to carry every full-text statement and no
+        // other: the argument for migrations scaffolded from now on, the annotation for the ones scaffolded
+        // under 10, which only the generator can turn back into the flag. This is the round trip a consumer's
         // migration actually takes, run through EF's real design-time services.
         using var context = new CustomersFullText();
         var services = new ServiceCollection().AddEntityFrameworkDesignTimeServices();
@@ -88,8 +91,9 @@ public class FullTextDifferTests
         var code = provider.GetRequiredService<IMigrationsCodeGenerator>()
             .GenerateMigration("Fx.Migrations", "FullText", up, down);
 
-        Assert.DoesNotContain("suppressTransaction", code, StringComparison.Ordinal);
         // Up: the catalog and the index; Down: the catalog alone, because DROP TABLE takes the index with it.
+        // The procedure in the same migration is in neither count.
+        Assert.Equal(3, code.Split(", suppressTransaction: true)").Length - 1);
         Assert.Equal(3, code.Split(".Annotation(\"Raptor21:SuppressTransaction\", true)").Length - 1);
     }
 
@@ -551,8 +555,9 @@ public class FullTextDifferTests
 
     private sealed class FullTextWithoutGenerator : DbContext
     {
-        // The old single replacement: the differ alone. It refuses a full-text declaration, because the flag the
-        // scaffold drops can only be restored by the generator half.
+        // The old single replacement: the differ alone. It refuses a full-text declaration, because a migration
+        // scaffolded under EF Core 10 carries the annotation without the flag, and only the generator half
+        // restores it.
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
             => optionsBuilder
                 .UseSqlServer("Server=host-that-must-never-be-contacted;Database=none")

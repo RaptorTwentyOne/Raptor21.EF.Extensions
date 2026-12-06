@@ -160,6 +160,7 @@ public static class CodeFirstModelBuilderExtensions
     /// </summary>
     /// <param name="modelBuilder">The model builder.</param>
     /// <param name="name">The catalog name.</param>
+    [Obsolete("EF Core 11 declares full-text catalogs and indexes itself: use HasFullTextCatalog and HasFullTextIndex(...).UseKeyIndex(...).UseCatalog(...) from Microsoft.EntityFrameworkCore. Read \"EF Core 11 has full-text support of its own\" in the README before switching a database that already has the index.")]
     public static ModelBuilder HasFullTextCatalog(this ModelBuilder modelBuilder, string name)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -187,6 +188,7 @@ public static class CodeFirstModelBuilderExtensions
     /// <see langword="null"/> for the primary key, which must then be a single column.
     /// </param>
     /// <param name="changeTracking">How the index is kept current; <see cref="FullTextChangeTracking.Auto"/> unless said otherwise.</param>
+    [Obsolete("EF Core 11 declares full-text catalogs and indexes itself: use HasFullTextCatalog and HasFullTextIndex(...).UseKeyIndex(...).UseCatalog(...) from Microsoft.EntityFrameworkCore. Read \"EF Core 11 has full-text support of its own\" in the README before switching a database that already has the index.")]
     public static EntityTypeBuilder<TEntity> HasFullTextIndex<TEntity>(
         this EntityTypeBuilder<TEntity> entityTypeBuilder,
         string catalog,
@@ -206,6 +208,7 @@ public static class CodeFirstModelBuilderExtensions
     /// shadow property or a column whose language is not the server default.
     /// </summary>
     /// <inheritdoc cref="HasFullTextIndex{TEntity}(EntityTypeBuilder{TEntity}, string, Expression{Func{TEntity, object?}}, string?, FullTextChangeTracking)"/>
+    [Obsolete("EF Core 11 declares full-text catalogs and indexes itself: use HasFullTextCatalog and HasFullTextIndex(...).UseKeyIndex(...).UseCatalog(...) from Microsoft.EntityFrameworkCore. Read \"EF Core 11 has full-text support of its own\" in the README before switching a database that already has the index.")]
     public static EntityTypeBuilder<TEntity> HasFullTextIndex<TEntity>(
         this EntityTypeBuilder<TEntity> entityTypeBuilder,
         string catalog,
